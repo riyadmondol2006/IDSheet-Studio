@@ -12,7 +12,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -58,7 +59,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -122,7 +127,7 @@ fun SwitchRow(
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -133,7 +138,7 @@ fun SwitchRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -176,10 +181,11 @@ fun MeasurementField(
     minMm: Double = 0.0,
     maxMm: Double = 2000.0,
     enabled: Boolean = true,
+    onValidityChange: ((Boolean) -> Unit)? = null,
 ) {
     fun display(mm: Double) = formatDecimal(unit.fromMm(mm), unit.decimals)
     var text by remember(unit) { mutableStateOf(display(valueMm)) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember(unit) { mutableStateOf<String?>(null) }
     // Keep the text in sync when the value changes elsewhere (e.g. preset or unit change).
     LaunchedEffect(valueMm, unit) {
         val parsed = parseDecimal(text)?.let(unit::toMm)
@@ -187,6 +193,7 @@ fun MeasurementField(
             text = display(valueMm)
             error = null
         }
+        onValidityChange?.invoke(error == null)
     }
     OutlinedTextField(
         value = text,
@@ -199,6 +206,7 @@ fun MeasurementField(
                 mm > maxMm + 1e-9 -> "Max ${unit.format(maxMm)}"
                 else -> null
             }
+            onValidityChange?.invoke(error == null)
             if (error == null && mm != null) onValueMm(mm)
         },
         modifier = modifier,
@@ -229,14 +237,22 @@ fun QuantityStepper(
             onClick = { onValueChange((value - 1).coerceIn(range)); bumped = true },
             enabled = value > range.first,
         ) { Icon(Icons.Rounded.Remove, "Fewer $label") }
-        Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 value.toString(),
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.scale(scale).semantics { contentDescription = "$value $label" },
+                modifier = Modifier.scale(scale).semantics {
+                    contentDescription = "$value $label"
+                    liveRegion = LiveRegionMode.Polite
+                },
                 textAlign = TextAlign.Center,
             )
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
         }
         FilledTonalIconButton(
             onClick = { onValueChange((value + 1).coerceIn(range)); bumped = true },
@@ -271,19 +287,26 @@ fun ColorSwatches(
             val color = Color(argb.toInt())
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .border(BorderStroke(if (isSelected) 3.dp else 1.dp, ring), CircleShape)
-                    .padding(if (isSelected) 5.dp else 2.dp)
-                    .clip(CircleShape)
-                    .background(color)
-                    .clickable { onSelect(argb) }
+                    .selectable(selected = isSelected, onClick = { onSelect(argb) }, role = Role.RadioButton)
                     .semantics { contentDescription = "Colour #" + "%06X".format(argb and 0xFFFFFF) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (isSelected) {
-                    val onColor = if (color.luminanceApprox() > 0.5f) Color.Black else Color.White
-                    Icon(Icons.Rounded.Check, null, tint = onColor, modifier = Modifier.size(18.dp))
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .border(BorderStroke(if (isSelected) 3.dp else 1.dp, ring), CircleShape)
+                        .padding(if (isSelected) 5.dp else 2.dp)
+                        .clip(CircleShape)
+                        .background(color),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isSelected) {
+                        val onColor = if (color.luminanceApprox() > 0.5f) Color.Black else Color.White
+                        Icon(Icons.Rounded.Check, null, tint = onColor, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

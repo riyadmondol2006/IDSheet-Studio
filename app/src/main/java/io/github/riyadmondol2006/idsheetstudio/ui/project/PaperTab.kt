@@ -25,6 +25,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.riyadmondol2006.idsheetstudio.core.LengthUnit
 import io.github.riyadmondol2006.idsheetstudio.core.Margins
@@ -86,18 +88,21 @@ fun PaperTab(settings: SheetSettings, onChange: ((SheetSettings) -> SheetSetting
 
         SectionCard("Margins & spacing", icon = Icons.Rounded.Margin, subtitle = "Exact distances from the paper edge and between photos") {
             var linked by rememberSaveable { mutableStateOf(settings.margins.let { it.top == it.right && it.right == it.bottom && it.bottom == it.left }) }
-            SwitchRow("Same margin on all sides", linked, { linked = it })
+            SwitchRow("Same margin on all sides", linked, { enabled ->
+                linked = enabled
+                if (enabled) onChange { it.copy(margins = Margins.all(it.margins.top)) }
+            })
             val m = settings.margins
             if (linked) {
                 MeasurementField("Margin", m.top, unit, { v -> onChange { it.copy(margins = Margins.all(v)) } }, Modifier.testTag("margin_all"), maxMm = 200.0)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MeasurementField("Top", m.top, unit, { v -> onChange { it.copy(margins = it.margins.copy(top = v)) } }, Modifier.weight(1f), maxMm = 200.0)
-                    MeasurementField("Bottom", m.bottom, unit, { v -> onChange { it.copy(margins = it.margins.copy(bottom = v)) } }, Modifier.weight(1f), maxMm = 200.0)
+                    MeasurementField("Top", m.top, unit, { v -> onChange { it.copy(margins = it.margins.copy(top = v)) } }, Modifier.weight(1f).testTag("margin_top"), maxMm = 200.0)
+                    MeasurementField("Bottom", m.bottom, unit, { v -> onChange { it.copy(margins = it.margins.copy(bottom = v)) } }, Modifier.weight(1f).testTag("margin_bottom"), maxMm = 200.0)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MeasurementField("Left", m.left, unit, { v -> onChange { it.copy(margins = it.margins.copy(left = v)) } }, Modifier.weight(1f), maxMm = 200.0)
-                    MeasurementField("Right", m.right, unit, { v -> onChange { it.copy(margins = it.margins.copy(right = v)) } }, Modifier.weight(1f), maxMm = 200.0)
+                    MeasurementField("Left", m.left, unit, { v -> onChange { it.copy(margins = it.margins.copy(left = v)) } }, Modifier.weight(1f).testTag("margin_left"), maxMm = 200.0)
+                    MeasurementField("Right", m.right, unit, { v -> onChange { it.copy(margins = it.margins.copy(right = v)) } }, Modifier.weight(1f).testTag("margin_right"), maxMm = 200.0)
                 }
             }
             MeasurementField("Space between photos", settings.spacingMm, unit, { v -> onChange { it.copy(spacingMm = v) } }, Modifier.testTag("spacing_field"), maxMm = 50.0)
@@ -107,7 +112,9 @@ fun PaperTab(settings: SheetSettings, onChange: ((SheetSettings) -> SheetSetting
             androidx.compose.material3.Switch(
                 checked = settings.pageBorder.enabled,
                 onCheckedChange = { e -> onChange { it.copy(pageBorder = it.pageBorder.copy(enabled = e)) } },
-                modifier = Modifier.testTag("page_border_switch"),
+                modifier = Modifier.testTag("page_border_switch").semantics {
+                    contentDescription = "Enable page border"
+                },
             )
         }) {
             Expandable(settings.pageBorder.enabled) {
@@ -119,7 +126,9 @@ fun PaperTab(settings: SheetSettings, onChange: ((SheetSettings) -> SheetSetting
             androidx.compose.material3.Switch(
                 checked = settings.photoBorder.enabled,
                 onCheckedChange = { e -> onChange { it.copy(photoBorder = it.photoBorder.copy(enabled = e)) } },
-                modifier = Modifier.testTag("photo_border_switch"),
+                modifier = Modifier.testTag("photo_border_switch").semantics {
+                    contentDescription = "Enable photo borders"
+                },
             )
         }) {
             Expandable(settings.photoBorder.enabled) {

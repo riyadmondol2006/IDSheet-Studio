@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,8 +86,11 @@ fun PhotosTab(
         return
     }
     val unit = project.settings.displayUnit
-    var confirmDelete by remember { mutableStateOf<PhotoItem?>(null) }
-    var addingSizeFor by remember { mutableStateOf<PhotoItem?>(null) }
+    var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var addingSizeForId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmRemoveAll by rememberSaveable { mutableStateOf(false) }
+    val confirmDelete = project.photos.firstOrNull { it.id == confirmDeleteId }
+    val addingSizeFor = project.photos.firstOrNull { it.id == addingSizeForId }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("photos_list"),
@@ -94,7 +98,7 @@ fun PhotosTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "summary") {
-            SummaryCard(project, preview, onRemoveAllBackgrounds)
+            SummaryCard(project, preview) { confirmRemoveAll = true }
         }
         items(project.photos, key = { it.id }) { photo ->
             PhotoCard(
@@ -103,8 +107,8 @@ fun PhotosTab(
                 onEdit = { onEdit(photo) },
                 onQuantity = { onQuantity(photo, it) },
                 onDuplicate = { onDuplicate(photo) },
-                onAddSize = { addingSizeFor = photo },
-                onDelete = { confirmDelete = photo },
+                onAddSize = { addingSizeForId = photo.id },
+                onDelete = { confirmDeleteId = photo.id },
                 onRemoveBackground = { onRemoveBackground(photo) },
                 modifier = Modifier.animateItem(fadeInSpec = ExpressiveMotion.effects(), placementSpec = ExpressiveMotion.offset, fadeOutSpec = ExpressiveMotion.effects()),
             )
@@ -115,20 +119,33 @@ fun PhotosTab(
         PresetSheet(
             selectedId = photo.presetId,
             unit = unit,
-            onSelect = { presetId -> onAddSize(photo, presetId); addingSizeFor = null },
-            onDismiss = { addingSizeFor = null },
+            onSelect = { presetId -> onAddSize(photo, presetId); addingSizeForId = null },
+            onDismiss = { addingSizeForId = null },
             title = "Add another size of \"${photo.label.substringBefore(" · ")}\"",
         )
     }
 
     confirmDelete?.let { photo ->
         AlertDialog(
-            onDismissRequest = { confirmDelete = null },
+            onDismissRequest = { confirmDeleteId = null },
             icon = { Icon(Icons.Rounded.Delete, null) },
-            title = { Text("Remove photo?") },
-            text = { Text("\"${photo.label}\" and all of its copies will be removed from this sheet.") },
-            confirmButton = { TextButton(onClick = { onDelete(photo); confirmDelete = null }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            title = { Text("Delete photo?") },
+            text = { Text("\"${photo.label}\" and all of its copies will be deleted from this sheet.") },
+            confirmButton = { TextButton(onClick = { onDelete(photo); confirmDeleteId = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { confirmDeleteId = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmRemoveAll) {
+        val pending = project.photos.count { it.cutoutPath == null && it.backgroundState != BackgroundState.PROCESSING }
+        AlertDialog(
+            onDismissRequest = { confirmRemoveAll = false },
+            title = { Text(if (pending == 1) "Remove this background?" else "Remove $pending backgrounds?") },
+            text = { Text("This uses ${plural(pending, "remove.bg API call")}, which may consume credits.") },
+            confirmButton = {
+                TextButton(onClick = { confirmRemoveAll = false; onRemoveAllBackgrounds() }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemoveAll = false }) { Text("Cancel") } },
         )
     }
 }
@@ -199,7 +216,9 @@ private fun PhotoCard(
                         IconButton(onClick = { menu = true }, modifier = Modifier.testTag("photo_menu")) { Icon(Icons.Rounded.MoreVert, "More options") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
                             DropdownMenuItem(text = { Text("Edit & crop") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
-                            DropdownMenuItem(text = { Text("Remove background") }, leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null) }, onClick = { menu = false; onRemoveBackground() })
+                            if (photo.cutoutPath == null) {
+                                DropdownMenuItem(text = { Text("Remove background") }, leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null) }, onClick = { menu = false; onRemoveBackground() })
+                            }
                             DropdownMenuItem(
                                 text = { Text("Add another size") },
                                 leadingIcon = { Icon(Icons.Rounded.AddToPhotos, null) },
@@ -207,12 +226,12 @@ private fun PhotoCard(
                                 modifier = Modifier.testTag("menu_add_size"),
                             )
                             DropdownMenuItem(text = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { menu = false; onDuplicate() })
-                            DropdownMenuItem(text = { Text("Remove") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { menu = false; onDelete() })
+                            DropdownMenuItem(text = { Text("Delete photo") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { menu = false; onDelete() })
                         }
                     }
                 }
                 Text("${photo.presetName} · $unitLabel", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                BackgroundChip(photo, onRemoveBackground)
+                BackgroundChip(photo, onRemoveBackground, onEdit)
                 QuantityStepper(photo.quantity, onQuantity, Modifier.testTag("quantity_stepper"))
             }
         }
@@ -220,17 +239,21 @@ private fun PhotoCard(
 }
 
 @Composable
-private fun BackgroundChip(photo: PhotoItem, onRemoveBackground: () -> Unit) {
-    AnimatedContent(photo.backgroundState to photo.useCutout, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "bg") { (state, cutout) ->
+private fun BackgroundChip(photo: PhotoItem, onRemoveBackground: () -> Unit, onEdit: () -> Unit) {
+    AnimatedContent(
+        targetState = Triple(photo.backgroundState, photo.cutoutPath != null, photo.useCutout),
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "bg",
+    ) { (state, hasCutout, useCutout) ->
         when {
             state == BackgroundState.PROCESSING -> AssistChip(
-                onClick = {},
+                onClick = onEdit,
                 label = { Text("Removing background…") },
                 leadingIcon = { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) },
             )
-            cutout -> AssistChip(
-                onClick = {},
-                label = { Text("Background removed") },
+            hasCutout -> AssistChip(
+                onClick = onEdit,
+                label = { Text(if (useCutout) "Background removed" else "Background ready — tap to use") },
                 leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp)) },
                 colors = AssistChipDefaults.assistChipColors(leadingIconContentColor = MaterialTheme.colorScheme.primary),
             )

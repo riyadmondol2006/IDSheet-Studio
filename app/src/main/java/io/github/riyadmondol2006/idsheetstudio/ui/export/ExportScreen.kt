@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -66,6 +67,7 @@ import io.github.riyadmondol2006.idsheetstudio.pdf.PdfPrintAdapter
 import io.github.riyadmondol2006.idsheetstudio.ui.appViewModel
 import io.github.riyadmondol2006.idsheetstudio.ui.home.plural
 import io.github.riyadmondol2006.idsheetstudio.ui.theme.ExpressiveMotion
+import kotlinx.coroutines.launch
 
 @Composable
 fun ExportScreen(projectId: String, onBack: () -> Unit) {
@@ -73,6 +75,7 @@ fun ExportScreen(projectId: String, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) vm.saveTo(uri)
     }
@@ -104,7 +107,11 @@ fun ExportScreen(projectId: String, onBack: () -> Unit) {
                     Ready(
                         state = state,
                         result = result,
-                        onShare = { share(context, result) },
+                        onShare = {
+                            if (!share(context, result)) {
+                                scope.launch { snackbar.showSnackbar("No app is available to share this PDF.") }
+                            }
+                        },
                         onSave = { saver.launch(result.file.name) },
                         onPrint = { print(context, result) },
                     )
@@ -154,13 +161,14 @@ private fun Ready(state: ExportState, result: ExportResult, onShare: () -> Unit,
                         modifier = Modifier.testTag("export_page_size"),
                     )
                     Text(
-                        "${plural(result.pageCount, "page")} · ${plural(result.copies, "photo")} · ${result.dpi} DPI · " +
+                        "${plural(result.pageCount, "page")} · ${plural(result.copies, "copy", "copies")} · ${result.dpi} DPI · " +
                             Formatter.formatShortFileSize(context, state.fileSizeBytes),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.testTag("export_summary"),
                     )
                     Text(
-                        "✓ Verified: ${result.verification.pagesChecked} page sizes and ${result.verification.photosChecked} photo sizes read back from the PDF match exactly.",
+                        "✓ Verified: ${plural(result.verification.pagesChecked, "page size")} and " +
+                            "${plural(result.verification.photosChecked, "photo size")} read back from the PDF match exactly.",
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.testTag("export_verified"),
@@ -223,7 +231,7 @@ private fun Ready(state: ExportState, result: ExportResult, onShare: () -> Unit,
     }
 }
 
-private fun share(context: Context, result: ExportResult) {
+private fun share(context: Context, result: ExportResult): Boolean {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", result.file)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "application/pdf"
@@ -231,9 +239,11 @@ private fun share(context: Context, result: ExportResult) {
         putExtra(Intent.EXTRA_SUBJECT, result.file.nameWithoutExtension)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    try {
+    return try {
         context.startActivity(Intent.createChooser(intent, "Share PDF"))
+        true
     } catch (_: ActivityNotFoundException) {
+        false
     }
 }
 

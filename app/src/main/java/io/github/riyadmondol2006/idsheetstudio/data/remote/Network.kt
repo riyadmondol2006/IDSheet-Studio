@@ -28,6 +28,11 @@ object Network {
         }
         .build()
 
+    fun removeBgClient(): OkHttpClient = client().newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
     fun retrofit(baseUrl: String, client: OkHttpClient): Retrofit = Retrofit.Builder()
         .baseUrl(baseUrl)
         .client(client)

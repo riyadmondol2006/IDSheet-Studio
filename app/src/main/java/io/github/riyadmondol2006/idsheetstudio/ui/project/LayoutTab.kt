@@ -105,14 +105,23 @@ fun LayoutTab(
             pageSpacing = 16.dp,
             modifier = Modifier.fillMaxWidth().testTag("layout_pager"),
         ) { index ->
-            SheetCanvas(
-                page = preview.pages[index],
-                images = images,
-                printableArea = layout.printableArea,
-                showPrintableArea = true,
-                onMove = onMove,
-            )
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SheetCanvas(
+                    page = preview.pages[index],
+                    images = images,
+                    printableArea = layout.printableArea,
+                    showPrintableArea = true,
+                    onMove = onMove,
+                )
+            }
         }
+        Text(
+            "Long-press a photo, then drag it to reposition.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (layout.pageCount > 1) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 repeat(layout.pageCount) { i ->
@@ -149,7 +158,7 @@ fun LayoutTab(
         }
 
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            SectionCard("Arrangement", icon = Icons.Rounded.Dashboard, subtitle = "Photos are never stretched, overlapped or skipped") {
+            SectionCard("Arrangement", icon = Icons.Rounded.Dashboard, subtitle = "Photos are never stretched or overlapped; oversized copies are clearly flagged") {
                 SegmentedChoice(
                     LayoutStrategy.entries,
                     settings.strategy,
@@ -207,7 +216,7 @@ private fun AlignmentCard(settings: SheetSettings, onChange: ((SheetSettings) ->
             HorizontalAlign.entries,
             settings.horizontalAlign,
             { a -> onChange { it.copy(horizontalAlign = a, manualPositions = emptyMap()) } },
-            { when (it) { HorizontalAlign.START -> "Left"; HorizontalAlign.CENTER -> "Center"; HorizontalAlign.END -> "Right" } },
+            { when (it) { HorizontalAlign.START -> "Left"; HorizontalAlign.CENTER -> "Centre"; HorizontalAlign.END -> "Right" } },
             { "align_h_${it.name.lowercase()}" },
         )
         TaggedSegmentedChoice(

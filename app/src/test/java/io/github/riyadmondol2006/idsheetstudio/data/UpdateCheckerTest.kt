@@ -55,6 +55,14 @@ class UpdateCheckerTest {
         assertEquals("IDSheet-Studio-v1.2.0.apk.sha256", update.checksum?.name)
     }
 
+    @Test fun skipsReleaseWithoutChecksum() {
+        val incomplete = release("v1.2.0").copy(
+            assets = release("v1.2.0").assets.filterNot { it.name.endsWith(".sha256") },
+        )
+        val update = UpdateChecker.selectUpdate(listOf(incomplete), v("1.0.0"), deviceSdk = 30)
+        assertNull(update)
+    }
+
     @Test fun skipsIncompatibleOrAssetlessReleases() {
         val releases = listOf(
             release("v2.0.0", body = "<!-- min-sdk: 35 -->"),

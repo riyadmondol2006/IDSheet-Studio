@@ -22,3 +22,7 @@ keystore.properties
 
 # Local working files
 .work/
+*.apk
+*.sha256
+notes.md
+verify.txt

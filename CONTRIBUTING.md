@@ -1,12 +1,12 @@
 # Contributing to IDSheet Studio
 
-Thanks for helping improve IDSheet Studio! Bug reports, feature ideas, translations and pull
-requests are all welcome.
+Thanks for helping improve IDSheet Studio! Bug reports, feature ideas and pull requests are all
+welcome.
 
 ## Getting started
 
 1. Install **Android Studio** (latest stable) or a **JDK 21** plus the Android SDK
-   (platform `android-37.0`, build-tools `37.0.0`).
+   (platform `android-37.2`, build-tools `37.0.0`).
 2. Clone the repository and open it in Android Studio, or build from the command line:
 
    ```bash
@@ -53,8 +53,8 @@ The on-screen preview and the PDF both render the same `SheetOp` list, so anythi
 
 1. Fork the repository and create a branch from `main`.
 2. Make your change with tests.
-3. Make sure `./gradlew lintDebug testDebugUnitTest assembleDebug` passes. CI runs the same
-   commands plus instrumentation tests on an emulator for every push and pull request.
+3. Make sure `./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease` passes. CI runs
+   the same commands plus instrumentation tests on an emulator for every push and pull request.
 4. Open the pull request with a description of what changed and why. Add screenshots for UI
    changes.
 

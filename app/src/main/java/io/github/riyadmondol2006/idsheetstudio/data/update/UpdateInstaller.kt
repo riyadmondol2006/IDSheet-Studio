@@ -16,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -54,46 +55,79 @@ class UpdateInstaller(
 
     suspend fun download(info: UpdateInfo, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         dir.listFiles()?.forEach { it.delete() }
-        val expectedHash = info.checksum?.let { fetchChecksum(it.downloadUrl) }
+        val checksum = info.checksum
+            ?: throw UpdateVerificationException("This release has no checksum, so the update can't be verified.")
+        val expectedHash = fetchChecksum(checksum.downloadUrl)
         val target = File(dir, "update-${info.version}.apk")
+        validateDownloadUrl(info.apk.downloadUrl)
         val request = Request.Builder().url(info.apk.downloadUrl).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Download failed (HTTP ${response.code})")
+            validateDownloadUrl(response.request.url.toString())
             val body = response.body
             val total = body.contentLength().takeIf { it > 0 } ?: info.apk.size
+            if (total > MAX_DOWNLOAD_BYTES) throw IOException("The update is too large to download safely.")
             val digest = MessageDigest.getInstance("SHA-256")
             var read = 0L
-            body.byteStream().use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                        digest.update(buffer, 0, n)
-                        read += n
-                        if (total > 0) onProgress((read.toFloat() / total).coerceIn(0f, 1f))
+            try {
+                body.byteStream().use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            read += n
+                            if (read > MAX_DOWNLOAD_BYTES) throw IOException("The update exceeded the download size limit.")
+                            output.write(buffer, 0, n)
+                            digest.update(buffer, 0, n)
+                            if (total > 0) onProgress((read.toFloat() / total).coerceIn(0f, 1f))
+                        }
                     }
                 }
-            }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (expectedHash != null && !actual.equals(expectedHash, ignoreCase = true)) {
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actual.equals(expectedHash, ignoreCase = true)) {
+                    throw UpdateVerificationException("Checksum mismatch. The download was corrupted or tampered with.")
+                }
+            } catch (e: Exception) {
                 target.delete()
-                throw UpdateVerificationException("Checksum mismatch. The download was corrupted or tampered with.")
+                throw e
             }
         }
-        verifyArchive(target)
-        target
+        try {
+            verifyArchive(target)
+            target
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
     }
 
     private fun fetchChecksum(url: String): String {
+        validateDownloadUrl(url)
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Could not download checksum (HTTP ${response.code})")
-            val text = response.body.string().trim()
+            validateDownloadUrl(response.request.url.toString())
+            if (response.body.contentLength() > 4096) throw UpdateVerificationException("Release checksum file is too large.")
+            val text = response.body.charStream().use { reader ->
+                val buffer = CharArray(4097)
+                val count = reader.read(buffer)
+                if (count <= 0) throw UpdateVerificationException("Release checksum file is empty.")
+                if (count > 4096 || reader.read() != -1) throw UpdateVerificationException("Release checksum file is too large.")
+                String(buffer, 0, count).trim()
+            }
             return text.split(Regex("\\s+")).firstOrNull { it.matches(Regex("[0-9a-fA-F]{64}")) }
                 ?: throw UpdateVerificationException("Release checksum file is malformed.")
+        }
+    }
+
+    private fun validateDownloadUrl(url: String) {
+        val parsed = runCatching { url.toHttpUrl() }.getOrElse {
+            throw UpdateVerificationException("The release contains an invalid download address.")
+        }
+        if (!parsed.isHttps || parsed.host !in ALLOWED_DOWNLOAD_HOSTS) {
+            throw UpdateVerificationException("Updates may only be downloaded from GitHub over HTTPS.")
         }
     }
 
@@ -101,8 +135,13 @@ class UpdateInstaller(
     fun verifyArchive(apk: File) {
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
-        val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags)
+        val initial = pm.getPackageArchiveInfo(apk.absolutePath, flags)
             ?: throw UpdateVerificationException("The downloaded file is not a valid APK.")
+        // Android 9 can return no signingInfo for an archive unless legacy signatures are requested.
+        val archive = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P && initial.signingInfo == null) {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNATURES) ?: initial
+        } else initial
         if (archive.packageName != context.packageName) {
             throw UpdateVerificationException(
                 "This build (${context.packageName}) can't be updated in place. Download the release from GitHub instead.",
@@ -164,6 +203,12 @@ class UpdateInstaller(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else @Suppress("DEPRECATION") versionCode.toLong()
 
     companion object {
+        private const val MAX_DOWNLOAD_BYTES = 200L * 1024 * 1024
+        private val ALLOWED_DOWNLOAD_HOSTS = setOf(
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+        )
         val events = MutableSharedFlow<InstallEvent>(extraBufferCapacity = 4)
         val installEvents: SharedFlow<InstallEvent> get() = events
     }

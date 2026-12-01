@@ -13,7 +13,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -32,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
@@ -72,7 +75,7 @@ fun ProjectScreen(
     val preview by vm.preview.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ProjectTab.PHOTOS) }
-    var renaming by remember { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -84,7 +87,12 @@ fun ProjectScreen(
     LaunchedEffect(Unit) {
         vm.messages.collect { message ->
             val needsKey = message.contains("API key", ignoreCase = true)
-            val result = snackbar.showSnackbar(message, actionLabel = if (needsKey) "Settings" else null, withDismissAction = !needsKey)
+            val result = snackbar.showSnackbar(
+                message = message,
+                actionLabel = if (needsKey) "Settings" else null,
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
             if (needsKey && result == androidx.compose.material3.SnackbarResult.ActionPerformed) onOpenSettings()
         }
     }
@@ -105,6 +113,16 @@ fun ProjectScreen(
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                     },
                     actions = {
+                        IconButton(
+                            onClick = {
+                                if ((project?.totalCopies ?: 0) > 0) {
+                                    scope.launch(Dispatchers.Main.immediate) { vm.flush(); onExport() }
+                                } else {
+                                    scope.launch { snackbar.showSnackbar("Set at least one copy before exporting.") }
+                                }
+                            },
+                            modifier = Modifier.testTag("top_export"),
+                        ) { Icon(Icons.Rounded.PictureAsPdf, "Export PDF") }
                         IconButton(onClick = { renaming = true }) { Icon(Icons.Rounded.Edit, "Rename sheet") }
                     },
                 )
@@ -163,7 +181,7 @@ fun ProjectScreen(
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        Box(Modifier.padding(padding).fillMaxSize().consumeWindowInsets(padding).imePadding()) {
             val p = project
             val s = settings
             if (p != null && s != null) {
@@ -205,7 +223,7 @@ fun ProjectScreen(
     }
 
     if (renaming) {
-        var name by remember { mutableStateOf(project?.name.orEmpty()) }
+        var name by rememberSaveable(renaming) { mutableStateOf(project?.name.orEmpty()) }
         AlertDialog(
             onDismissRequest = { renaming = false },
             icon = { Icon(Icons.Rounded.Edit, null) },

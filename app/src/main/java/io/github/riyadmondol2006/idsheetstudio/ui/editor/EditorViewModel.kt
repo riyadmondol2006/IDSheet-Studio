@@ -76,7 +76,7 @@ class EditorViewModel(
                             backgroundError = photo.backgroundError,
                             useCutout = if (photo.cutoutPath != null && s.draft.cutoutPath == null) true else s.draft.useCutout && photo.cutoutPath != null,
                         ) ?: photo
-                        s.copy(saved = photo, draft = draft, unit = unit)
+                        s.copy(saved = photo, draft = draft, unit = if (s.saved == null) unit else s.unit)
                     }
                 }
         }
@@ -107,6 +107,10 @@ class EditorViewModel(
                 ),
             )
         }
+    }
+
+    fun nudge(x: Double, y: Double) {
+        gesture(100f, 100f, 50f, 50f, (x * 100).toFloat(), (y * 100).toFloat(), 1f, 0f)
     }
 
     fun rotateQuarter(clockwise: Boolean) = edit {

@@ -27,6 +27,7 @@ class BackgroundRemover(
     private val service: RemoveBgService,
 ) {
     private val mutex = Mutex()
+    private val queuedIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     /** User-facing failure messages. */
@@ -36,14 +37,22 @@ class BackgroundRemover(
 
     fun enqueue(photos: List<PhotoItem>) {
         scope.launch {
+            val targets = photos.distinctBy { it.id }.filter { queuedIds.add(it.id) }
             // Marked in order inside the same coroutine, so a quick failure can't be overwritten
             // by a late "processing" write.
-            photos.forEach { projects.setBackgroundState(it.id, BackgroundState.PROCESSING) }
-            for ((index, photo) in photos.withIndex()) {
-                val fatal = process(photo)
+            targets.forEach { projects.setBackgroundState(it.id, BackgroundState.PROCESSING) }
+            for ((index, photo) in targets.withIndex()) {
+                val fatal = try {
+                    process(photo)
+                } finally {
+                    queuedIds.remove(photo.id)
+                }
                 if (fatal) {
                     // Errors such as an invalid key or no credits would repeat for every photo.
-                    photos.drop(index + 1).forEach { projects.setBackgroundState(it.id, BackgroundState.ORIGINAL) }
+                    targets.drop(index + 1).forEach {
+                        queuedIds.remove(it.id)
+                        projects.setBackgroundState(it.id, BackgroundState.ORIGINAL)
+                    }
                     break
                 }
             }

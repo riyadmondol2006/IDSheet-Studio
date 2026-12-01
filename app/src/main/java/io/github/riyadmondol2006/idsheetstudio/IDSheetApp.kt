@@ -39,7 +39,7 @@ class AppContainer(context: Context) {
     private val httpClient by lazy { Network.client() }
 
     val removeBg: RemoveBgService by lazy {
-        RemoveBgService(Network.retrofit(RemoveBgService.BASE_URL, httpClient).create(RemoveBgApi::class.java))
+        RemoveBgService(Network.retrofit(RemoveBgService.BASE_URL, Network.removeBgClient()).create(RemoveBgApi::class.java))
     }
 
     val updateChecker: UpdateChecker by lazy {

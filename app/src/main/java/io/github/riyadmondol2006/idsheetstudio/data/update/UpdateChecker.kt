@@ -43,6 +43,7 @@ class UpdateChecker(
                     val apk = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("debug", true) }
                         ?: return@mapNotNull null
                     val checksum = release.assets.firstOrNull { it.name.equals(apk.name + ".sha256", ignoreCase = true) }
+                        ?: return@mapNotNull null
                     UpdateInfo(
                         version = version,
                         tag = release.tagName,

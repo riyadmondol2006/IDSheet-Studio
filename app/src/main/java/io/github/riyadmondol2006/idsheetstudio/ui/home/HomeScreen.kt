@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,8 +120,10 @@ fun HomeScreen(
     val vm = appViewModel { c, _ -> HomeViewModel(c) }
     val projects by vm.projects.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    var renaming by remember { mutableStateOf<ProjectSummary?>(null) }
-    var deleting by remember { mutableStateOf<ProjectSummary?>(null) }
+    var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val renaming = projects?.firstOrNull { it.id == renamingId }
+    val deleting = projects?.firstOrNull { it.id == deletingId }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -165,10 +168,10 @@ fun HomeScreen(
                     ProjectCard(
                         project = project,
                         onOpen = { onOpenProject(project.id) },
-                        onRename = { renaming = project },
+                        onRename = { renamingId = project.id },
                         onDuplicate = { vm.duplicate(project.id) },
                         onExport = { onExportProject(project.id) },
-                        onDelete = { deleting = project },
+                        onDelete = { deletingId = project.id },
                         modifier = Modifier.animateItem(fadeInSpec = ExpressiveMotion.effects(), placementSpec = ExpressiveMotion.offset, fadeOutSpec = ExpressiveMotion.effects()),
                     )
                 }
@@ -177,24 +180,24 @@ fun HomeScreen(
     }
 
     renaming?.let { project ->
-        var name by remember(project.id) { mutableStateOf(project.name) }
+        var name by rememberSaveable(project.id) { mutableStateOf(project.name) }
         AlertDialog(
-            onDismissRequest = { renaming = null },
+            onDismissRequest = { renamingId = null },
             icon = { Icon(Icons.Rounded.Edit, null) },
             title = { Text("Rename sheet") },
             text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) },
-            confirmButton = { TextButton(onClick = { vm.rename(project.id, name); renaming = null }, enabled = name.isNotBlank()) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { vm.rename(project.id, name); renamingId = null }, enabled = name.isNotBlank()) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { renamingId = null }) { Text("Cancel") } },
         )
     }
     deleting?.let { project ->
         AlertDialog(
-            onDismissRequest = { deleting = null },
+            onDismissRequest = { deletingId = null },
             icon = { Icon(Icons.Rounded.Delete, null) },
             title = { Text("Delete sheet?") },
             text = { Text("\"${project.name}\" and its processed photos will be permanently deleted from this device.") },
-            confirmButton = { TextButton(onClick = { vm.delete(project.id); deleting = null }, modifier = Modifier.testTag("confirm_delete")) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { vm.delete(project.id); deletingId = null }, modifier = Modifier.testTag("confirm_delete")) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deletingId = null }) { Text("Cancel") } },
         )
     }
 }

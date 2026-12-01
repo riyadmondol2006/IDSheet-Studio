@@ -43,7 +43,10 @@ val hasReleaseSigning = releaseStoreFile != null && file(releaseStoreFile).exist
 
 android {
     namespace = "io.github.riyadmondol2006.idsheetstudio"
-    compileSdk = 37
+    // Compose 1.13 needs the 37.1+ APIs; 37.2 is the current stable platform.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "io.github.riyadmondol2006.idsheetstudio"

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +28,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -61,8 +64,12 @@ fun SheetCanvas(
     val currentPage by rememberUpdatedState(page)
     val currentOnMove by rememberUpdatedState(onMove)
 
+    val windowHeight = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
+    val maxPageWidth = windowHeight * 0.55f * aspect
     Surface(
-        modifier = modifier.fillMaxWidth().aspectRatio(aspect).padding(2.dp),
+        modifier = modifier.widthIn(max = maxPageWidth).fillMaxWidth().aspectRatio(aspect).padding(2.dp),
         shape = RoundedCornerShape(4.dp),
         color = Color.White,
         shadowElevation = 6.dp,

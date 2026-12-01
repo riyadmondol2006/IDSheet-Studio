@@ -14,13 +14,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +57,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -83,8 +87,11 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.riyadmondol2006.idsheetstudio.core.LengthUnit
@@ -116,15 +123,23 @@ fun PhotoEditorScreen(
     val vm = appViewModel(key = "editor-$photoId") { c, _ -> EditorViewModel(c, projectId, photoId) }
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    var confirmRedo by rememberSaveable { mutableStateOf(false) }
     var showPresets by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(true) }
+    var widthValid by rememberSaveable { mutableStateOf(true) }
+    var heightValid by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(Unit) { vm.closed.collect { onClose() } }
     LaunchedEffect(Unit) {
         vm.messages.collect { message ->
             val needsKey = message.contains("API key", true)
-            val r = snackbar.showSnackbar(message, actionLabel = if (needsKey) "Settings" else null, withDismissAction = !needsKey)
+            val r = snackbar.showSnackbar(
+                message = message,
+                actionLabel = if (needsKey) "Settings" else null,
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
             if (needsKey && r == androidx.compose.material3.SnackbarResult.ActionPerformed) onOpenSettings()
         }
     }
@@ -140,7 +155,11 @@ fun PhotoEditorScreen(
                     }
                 },
                 actions = {
-                    Button(onClick = { vm.save(onClose) }, modifier = Modifier.padding(end = 8.dp).testTag("editor_save")) { Text("Save") }
+                    Button(
+                        onClick = { vm.save(onClose) },
+                        enabled = widthValid && heightValid,
+                        modifier = Modifier.padding(end = 8.dp).testTag("editor_save"),
+                    ) { Text("Save") }
                 },
             )
         },
@@ -151,34 +170,47 @@ fun PhotoEditorScreen(
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return@Scaffold
         }
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            CropArea(
-                source = state.source,
-                photo = draft,
-                showGuide = showGuide,
-                loading = state.loadingSource,
-                onGesture = vm::gesture,
-                modifier = Modifier.fillMaxWidth().height(360.dp),
-            )
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                AdjustCard(draft.transform, showGuide, { showGuide = it }, state.aligningFace, vm)
-                SizeCard(draft, state.unit, vm, onChoosePreset = { showPresets = true })
-                SectionCard("Copies", icon = Icons.Rounded.PhotoSizeSelectLarge, subtitle = "How many prints of this photo") {
-                    QuantityStepper(draft.quantity, vm::setQuantity, Modifier.testTag("editor_quantity"))
-                }
-                BackgroundCard(draft, vm)
-                OutlinedTextField(
-                    value = draft.label,
-                    onValueChange = vm::setLabel,
-                    label = { Text("Label") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
+        BoxWithConstraints(
+            Modifier.padding(padding).fillMaxSize().consumeWindowInsets(padding).imePadding(),
+        ) {
+            val cropHeight = minOf(360.dp, this.maxHeight * 0.52f)
+            Column(Modifier.fillMaxSize()) {
+                CropArea(
+                    source = state.source,
+                    photo = draft,
+                    showGuide = showGuide,
+                    loading = state.loadingSource,
+                    onGesture = vm::gesture,
+                    onNudge = vm::nudge,
+                    modifier = Modifier.fillMaxWidth().height(cropHeight),
                 )
-                Spacer(Modifier.height(24.dp))
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    AdjustCard(draft.transform, showGuide, { showGuide = it }, state.aligningFace, vm)
+                    SizeCard(
+                        photo = draft,
+                        unit = state.unit,
+                        vm = vm,
+                        onChoosePreset = { showPresets = true },
+                        onWidthValidity = { widthValid = it },
+                        onHeightValidity = { heightValid = it },
+                    )
+                    SectionCard("Copies", icon = Icons.Rounded.PhotoSizeSelectLarge, subtitle = "How many prints of this photo") {
+                        QuantityStepper(draft.quantity, vm::setQuantity, Modifier.testTag("editor_quantity"))
+                    }
+                    BackgroundCard(draft, vm, onRedo = { confirmRedo = true })
+                    OutlinedTextField(
+                        value = draft.label,
+                        onValueChange = vm::setLabel,
+                        label = { Text("Label") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
     }
@@ -200,7 +232,24 @@ fun PhotoEditorScreen(
             title = { Text("Discard changes?") },
             text = { Text("Your edits to this photo haven't been saved.") },
             confirmButton = { TextButton(onClick = { confirmDiscard = false; onClose() }) { Text("Discard") } },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false; vm.save(onClose) }) { Text("Save") } },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmDiscard = false; vm.save(onClose) },
+                    enabled = widthValid && heightValid,
+                ) { Text("Save") }
+            },
+        )
+    }
+
+    if (confirmRedo) {
+        AlertDialog(
+            onDismissRequest = { confirmRedo = false },
+            title = { Text("Remove the background again?") },
+            text = { Text("This replaces the existing cut-out and uses another remove.bg API call, which may consume a credit.") },
+            confirmButton = {
+                TextButton(onClick = { confirmRedo = false; vm.removeBackground() }) { Text("Use one API call") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRedo = false }) { Text("Cancel") } },
         )
     }
 }
@@ -222,6 +271,7 @@ private fun CropArea(
     showGuide: Boolean,
     loading: Boolean,
     onGesture: (Float, Float, Float, Float, Float, Float, Float, Float) -> Unit,
+    onNudge: (Double, Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val aspect = (photo.size.width / photo.size.height).toFloat()
@@ -237,7 +287,15 @@ private fun CropArea(
             Modifier
                 .fillMaxSize()
                 .testTag("crop_canvas")
-                .semantics { contentDescription = "Crop area. Pinch to zoom, drag to move, twist to rotate." }
+                .semantics {
+                    contentDescription = "Crop area. Pinch to zoom, drag to move, twist to rotate."
+                    customActions = listOf(
+                        CustomAccessibilityAction("Move photo left") { onNudge(-0.02, 0.0); true },
+                        CustomAccessibilityAction("Move photo right") { onNudge(0.02, 0.0); true },
+                        CustomAccessibilityAction("Move photo up") { onNudge(0.0, -0.02); true },
+                        CustomAccessibilityAction("Move photo down") { onNudge(0.0, 0.02); true },
+                    )
+                }
                 .pointerInput(Unit) {
                     awaitPointerEventScopeSafe { interacting = it }
                 }
@@ -343,7 +401,10 @@ private fun AdjustCard(transform: PhotoTransform, showGuide: Boolean, onGuide: (
                 value = ln(transform.zoom).toFloat().coerceIn(minLog, maxLog),
                 onValueChange = { vm.setZoom(exp(it.toDouble())) },
                 valueRange = minLog..maxLog,
-                modifier = Modifier.testTag("zoom_slider"),
+                modifier = Modifier.testTag("zoom_slider").semantics {
+                    contentDescription = "Zoom"
+                    stateDescription = "${formatDecimal(transform.zoom * 100, 0)} percent"
+                },
             )
         }
         LabeledSlider("Straighten", "${formatDecimal(straighten, 1)}°") {
@@ -351,7 +412,10 @@ private fun AdjustCard(transform: PhotoTransform, showGuide: Boolean, onGuide: (
                 value = straighten.toFloat().coerceIn(-45f, 45f),
                 onValueChange = { vm.setStraighten(it.toDouble()) },
                 valueRange = -45f..45f,
-                modifier = Modifier.testTag("straighten_slider"),
+                modifier = Modifier.testTag("straighten_slider").semantics {
+                    contentDescription = "Straighten"
+                    stateDescription = "${formatDecimal(straighten, 1)} degrees"
+                },
             )
         }
     }
@@ -369,7 +433,14 @@ private fun LabeledSlider(label: String, value: String, slider: @Composable () -
 }
 
 @Composable
-private fun SizeCard(photo: PhotoItem, unit: LengthUnit, vm: EditorViewModel, onChoosePreset: () -> Unit) {
+private fun SizeCard(
+    photo: PhotoItem,
+    unit: LengthUnit,
+    vm: EditorViewModel,
+    onChoosePreset: () -> Unit,
+    onWidthValidity: (Boolean) -> Unit,
+    onHeightValidity: (Boolean) -> Unit,
+) {
     SectionCard(
         "Photo size",
         icon = Icons.Rounded.PhotoSizeSelectLarge,
@@ -380,13 +451,13 @@ private fun SizeCard(photo: PhotoItem, unit: LengthUnit, vm: EditorViewModel, on
             OutlinedButton(onClick = vm::swapOrientation) {
                 Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Swap W/H")
+                Text("Swap width & height")
             }
         }
         SegmentedChoice(LengthUnit.entries, unit, vm::setUnit, { it.symbol })
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MeasurementField("Width", photo.size.width, unit, { vm.setCustomSize(width = it) }, Modifier.weight(1f).testTag("photo_width"), minMm = 5.0, maxMm = 400.0)
-            MeasurementField("Height", photo.size.height, unit, { vm.setCustomSize(height = it) }, Modifier.weight(1f).testTag("photo_height"), minMm = 5.0, maxMm = 400.0)
+            MeasurementField("Width", photo.size.width, unit, { vm.setCustomSize(width = it) }, Modifier.weight(1f).testTag("photo_width"), minMm = 5.0, maxMm = 400.0, onValidityChange = onWidthValidity)
+            MeasurementField("Height", photo.size.height, unit, { vm.setCustomSize(height = it) }, Modifier.weight(1f).testTag("photo_height"), minMm = 5.0, maxMm = 400.0, onValidityChange = onHeightValidity)
         }
         Text(
             "Official requirements change — always confirm the size with the issuing authority.",
@@ -397,7 +468,7 @@ private fun SizeCard(photo: PhotoItem, unit: LengthUnit, vm: EditorViewModel, on
 }
 
 @Composable
-private fun BackgroundCard(photo: PhotoItem, vm: EditorViewModel) {
+private fun BackgroundCard(photo: PhotoItem, vm: EditorViewModel, onRedo: () -> Unit) {
     SectionCard("Background", icon = Icons.Rounded.FormatPaint, subtitle = "Remove the background with remove.bg, then pick a colour") {
         AnimatedContent(photo.backgroundState, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "bgstate") { bgState ->
             when {
@@ -411,7 +482,7 @@ private fun BackgroundCard(photo: PhotoItem, vm: EditorViewModel) {
                         Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
                         Text("Background removed", modifier = Modifier.weight(1f))
-                        TextButton(onClick = vm::removeBackground) { Text("Redo") }
+                        TextButton(onClick = onRedo) { Text("Redo") }
                     }
                     cutoutDpiHint(photo)?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

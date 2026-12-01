@@ -32,14 +32,14 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37.2 build-tools;37.0.0"
 
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Lint, unit tests and debug build
-        run: ./gradlew --stacktrace lintDebug testDebugUnitTest assembleDebug
+      - name: Lint, unit tests and APK builds
+        run: ./gradlew --stacktrace lintDebug testDebugUnitTest assembleDebug assembleRelease
 
       - name: Name debug APK
         id: apk
@@ -75,7 +75,7 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
-          retention-days: 14
+          retention-days: 30
           if-no-files-found: ignore
 
   instrumented:
@@ -94,7 +94,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37.2 build-tools;37.0.0"
 
       - uses: gradle/actions/setup-gradle@v6
         with:
@@ -120,11 +120,19 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notAnnotation=io.github.riyadmondol2006.idsheetstudio.RequiresLocalFixtures
 
+      - name: Show instrumentation failures
+        if: failure()
+        run: |
+          while IFS= read -r report; do
+            echo "--- $report"
+            cat "$report"
+          done < <(find app/build/outputs/androidTest-results -name '*.xml' -type f 2>/dev/null)
+
       - name: Upload instrumentation reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: instrumentation-reports-${{ github.run_id }}
           path: app/build/reports/androidTests/
-          retention-days: 14
+          retention-days: 30
           if-no-files-found: ignore

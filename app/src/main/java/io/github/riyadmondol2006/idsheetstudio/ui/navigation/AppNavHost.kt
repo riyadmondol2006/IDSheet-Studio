@@ -55,7 +55,10 @@ fun AppNavHost(
     ) {
         composable<OnboardingRoute> {
             OnboardingScreen(onFinished = {
-                nav.navigate(HomeRoute) { popUpTo(OnboardingRoute) { inclusive = true } }
+                nav.navigate(HomeRoute) {
+                    launchSingleTop = true
+                    popUpTo(OnboardingRoute) { inclusive = true }
+                }
             })
         }
         composable<HomeRoute> {

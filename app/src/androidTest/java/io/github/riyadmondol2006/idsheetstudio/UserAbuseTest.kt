@@ -132,6 +132,8 @@ class UserAbuseTest {
         compose.onNodeWithTag("tab_layout").performClick()
         waitText("Set a quantity above zero")
         assertTrue(compose.onAllNodesWithTag("fab_export").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("top_export").performClick()
+        waitText("Set at least one copy before exporting")
     }
 
     @Test fun nonsenseAndImpossibleMarginsAreHandled() = runBlocking<Unit> {

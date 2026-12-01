@@ -7,6 +7,31 @@ matches a pushed tag as that release's notes.
 
 ## [Unreleased]
 
+### Added
+- Material 3 Expressive theme and motion through the latest stable Compose Material 3 release.
+- Export PDF action in the project toolbar on every tab, with clear guidance when no copies are set.
+- Keyboard and landscape support, TalkBack crop-move actions and clearer control semantics.
+- Full photo-size preset picker for the default size in Settings.
+
+### Changed
+- Updated Compose, Lifecycle, DataStore, WorkManager, Kotlin Serialization and KSP.
+- Timed, dismissible messages and rotation-safe dialogs.
+- CI now builds the minified release APK as well as the downloadable debug APK and retains
+  instrumentation reports for 30 days.
+
+### Fixed
+- Clean release notes in the update popup and one database write when adding another photo size.
+- Existing cut-outs no longer offer an accidental repeat API charge; redo and batch removal ask
+  for confirmation, and duplicate queued requests are ignored.
+- Photo editor controls remain reachable in landscape and above the keyboard.
+- Switching units during editing no longer resets after a database update.
+- Enabling equal margins immediately applies the top margin to every side.
+- Sheet previews fit short screens, and invalid custom dimensions cannot be saved.
+- Update downloads require a checksum, are limited to GitHub HTTPS hosts and 200 MB, and signature
+  verification now supports Android 9 archives. remove.bg API keys are never forwarded on redirects.
+- Release uploads keep an existing APK and its checksum consistent during repair runs, and new
+  tag-created releases stay draft until their verified APK is attached.
+
 ## [1.0.1] - 2026-10-29
 
 ### Added

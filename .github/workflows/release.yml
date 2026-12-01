@@ -107,7 +107,7 @@ jobs:
             found && /^\[[^]]+\]: / { exit }
             found { print }
           ' CHANGELOG.md > notes.md || true
-          flags=(--title "IDSheet Studio $TAG" --verify-tag)
+          flags=(--title "IDSheet Studio $TAG" --verify-tag --draft)
           [[ "$PRERELEASE" == "true" ]] && flags+=(--prerelease)
           if [[ -s notes.md ]]; then
             gh release create "$TAG" "${flags[@]}" --notes-file notes.md
@@ -121,8 +121,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "IDSheet-Studio-$TAG.apk"; then
-            echo "IDSheet-Studio-$TAG.apk is already attached; nothing to do."
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qx "IDSheet-Studio-$TAG.apk" <<<"$assets" && grep -qx "IDSheet-Studio-$TAG.apk.sha256" <<<"$assets"; then
+            echo "IDSheet-Studio-$TAG.apk and its checksum are already attached; nothing to do."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
@@ -142,6 +143,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
 
       - uses: actions/setup-java@v6
         with:
@@ -151,7 +153,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37.2 build-tools;37.0.0"
 
       - uses: gradle/actions/setup-gradle@v6
         with:
@@ -199,9 +201,18 @@ jobs:
 
       - name: Package APK and checksum
         id: package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           name="IDSheet-Studio-$TAG.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$name"
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "$name"; then
+            # A repair run must describe the APK users already have, never mix it with a new build.
+            mkdir -p "$RUNNER_TEMP/existing"
+            gh release download "$TAG" --pattern "$name" --dir "$RUNNER_TEMP/existing" --clobber
+            cp "$RUNNER_TEMP/existing/$name" "$name"
+          else
+            cp app/build/outputs/apk/release/app-release.apk "$name"
+          fi
           sha256sum "$name" > "$name.sha256"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "sha=$(cut -d' ' -f1 "$name.sha256")" >> "$GITHUB_OUTPUT"
@@ -244,13 +255,20 @@ jobs:
           NAME: ${{ steps.package.outputs.name }}
         run: |
           existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          missing=()
           for f in "$NAME" "$NAME.sha256"; do
             if grep -qx "$f" <<<"$existing"; then
               echo "$f already attached; leaving it untouched"
             else
-              gh release upload "$TAG" "$f"
+              missing+=("$f")
             fi
           done
+          if (( ${#missing[@]} > 0 )); then gh release upload "$TAG" "${missing[@]}"; fi
+
+      - name: Publish the verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=false
 
       - name: Remove keystore
         if: always()

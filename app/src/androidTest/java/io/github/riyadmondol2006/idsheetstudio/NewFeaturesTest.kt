@@ -4,6 +4,8 @@ import android.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -144,5 +146,34 @@ class NewFeaturesTest {
         // 4 passport copies in one row: 2 horizontal cuts + 8 vertical edges... at least one line per photo edge.
         assertTrue("expected cutting lines in the PDF", Regex(" l S").findAll(page.content).count() >= 2 + 2 * 4)
         assertTrue(result.verification.maxErrorMm < 0.001)
+    }
+
+    @Test fun invalidCustomPhotoSizeCannotBeSaved() {
+        openEditor()
+        compose.onNodeWithTag("photo_width").performScrollTo()
+        compose.onNodeWithTag("photo_width").performTextClearance()
+        compose.onNodeWithTag("photo_width").performTextInput("3")
+        compose.onNodeWithTag("editor_save").assertIsNotEnabled()
+        compose.onNodeWithTag("photo_width").performTextClearance()
+        compose.onNodeWithTag("photo_width").performTextInput("35")
+        compose.onNodeWithTag("editor_save").assertIsEnabled()
+    }
+
+    @Test fun enablingEqualMarginsAppliesThemImmediately() {
+        compose.waitUntilAtLeastOneExists(hasText("New features sheet"), 20_000)
+        compose.onNodeWithText("New features sheet").performClick()
+        compose.onNodeWithTag("tab_paper").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("margin_all"), 20_000)
+        compose.onNodeWithTag("margin_all").performScrollTo().performTextClearance()
+        compose.onNodeWithTag("margin_all").performTextInput("12")
+        compose.onNodeWithText("Same margin on all sides").performScrollTo().performClick()
+        compose.onNodeWithTag("margin_bottom").performScrollTo().performTextClearance()
+        compose.onNodeWithTag("margin_bottom").performTextInput("5")
+        compose.onNodeWithText("Same margin on all sides").performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            runBlocking { container.projects.getProject(projectId)!!.settings.margins }.let {
+                it.top == 12.0 && it.right == 12.0 && it.bottom == 12.0 && it.left == 12.0
+            }
+        }
     }
 }

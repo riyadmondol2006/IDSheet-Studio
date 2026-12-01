@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.draw.clip
@@ -71,6 +74,7 @@ import io.github.riyadmondol2006.idsheetstudio.ui.appViewModel
 import io.github.riyadmondol2006.idsheetstudio.ui.components.SectionCard
 import io.github.riyadmondol2006.idsheetstudio.ui.components.SegmentedChoice
 import io.github.riyadmondol2006.idsheetstudio.ui.components.SwitchRow
+import io.github.riyadmondol2006.idsheetstudio.ui.editor.PresetSheet
 import io.github.riyadmondol2006.idsheetstudio.ui.onboarding.ApiKeyViewModel
 import io.github.riyadmondol2006.idsheetstudio.ui.onboarding.REMOVE_BG_API_PAGE
 import kotlinx.coroutines.launch
@@ -92,6 +96,8 @@ fun SettingsScreen(
     var newKey by rememberSaveable { mutableStateOf("") }
     var reveal by rememberSaveable { mutableStateOf(false) }
     var editingKey by rememberSaveable { mutableStateOf(false) }
+    var confirmRemoveKey by rememberSaveable { mutableStateOf(false) }
+    var showDefaultPresets by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -102,7 +108,7 @@ fun SettingsScreen(
         },
     ) { padding ->
         Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("settings_list"),
+            Modifier.padding(padding).fillMaxSize().consumeWindowInsets(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("settings_list"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SectionCard("remove.bg API key", icon = Icons.Rounded.Key, subtitle = "Used only for background removal") {
@@ -126,7 +132,7 @@ fun SettingsScreen(
                             Text("Check balance")
                         }
                         OutlinedButton(onClick = { editingKey = true; newKey = "" }, modifier = Modifier.testTag("change_key")) { Text("Change") }
-                        TextButton(onClick = keyVm::removeKey) { Text("Remove") }
+                        TextButton(onClick = { confirmRemoveKey = true }) { Text("Remove") }
                     }
                 } else {
                     OutlinedTextField(
@@ -212,11 +218,8 @@ fun SettingsScreen(
                     }
                 }
                 Text("Default photo size", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("passport_35x45", "passport_us", "stamp_20x25", "id_25x35", "country_bd", "passport_ca").forEach { id ->
-                        val preset = PhotoSizePresets.byId(id) ?: return@forEach
-                        FilterChip(settings.defaultPresetId == id, { scope.launch { container.settings.setDefaultPreset(id) } }, label = { Text(preset.name) })
-                    }
+                OutlinedButton(onClick = { showDefaultPresets = true }) {
+                    Text(PhotoSizePresets.byId(settings.defaultPresetId)?.name ?: "Custom")
                 }
                 Text("PDF resolution", style = MaterialTheme.typography.labelLarge)
                 SegmentedChoice(listOf(300, 450, 600), settings.exportDpi, { d -> scope.launch { container.settings.setExportDpi(d) } }, { "$it DPI" })
@@ -250,5 +253,31 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (confirmRemoveKey) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoveKey = false },
+            title = { Text("Remove the API key?") },
+            text = { Text("Background removal will stop working until you add another remove.bg key. Your photos and projects stay on this device.") },
+            confirmButton = {
+                TextButton(onClick = { confirmRemoveKey = false; keyVm.removeKey() }) { Text("Remove key") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemoveKey = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (showDefaultPresets) {
+        PresetSheet(
+            selectedId = settings.defaultPresetId,
+            unit = settings.defaultUnit,
+            onSelect = { id ->
+                // A custom size is set per photo in the editor; only real presets can be the default.
+                if (id != PhotoSizePresets.CUSTOM_ID) scope.launch { container.settings.setDefaultPreset(id) }
+                showDefaultPresets = false
+            },
+            onDismiss = { showDefaultPresets = false },
+            title = "Default photo size",
+        )
     }
 }
