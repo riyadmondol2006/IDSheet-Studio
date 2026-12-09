@@ -44,6 +44,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,6 +84,17 @@ fun ProjectScreen(
         vm.importPhotos(uris)
     }
     val pickPhotos = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+
+    // Save-as-image: pick size options first, then the destination file.
+    var imagePhotoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var imageWidth by rememberSaveable { mutableIntStateOf(0) }
+    var imageMaxKb by rememberSaveable { mutableIntStateOf(0) }
+    val imageSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
+        val photo = project?.photos?.firstOrNull { it.id == imagePhotoId }
+        if (uri != null && photo != null) vm.saveDigitalPhoto(photo, imageWidth, imageMaxKb.takeIf { it > 0 }, uri)
+        imagePhotoId = null
+    }
+    var imageDialogPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         vm.messages.collect { message ->
@@ -205,6 +217,8 @@ fun ProjectScreen(
                                 // A custom size is typed in the editor, so open the new copy there.
                                 vm.addSize(photo, presetId) { id -> if (presetId == PhotoSizePresets.CUSTOM_ID) onEditPhoto(id) }
                             },
+                            onFillPage = vm::fillPage,
+                            onSaveImage = { imageDialogPhotoId = it.id },
                         )
                         ProjectTab.PAPER -> PaperTab(settings = s, onChange = vm::updateSettings)
                         ProjectTab.LAYOUT -> LayoutTab(
@@ -220,6 +234,20 @@ fun ProjectScreen(
                 }
             }
         }
+    }
+
+    project?.photos?.firstOrNull { it.id == imageDialogPhotoId }?.let { photo ->
+        DigitalPhotoDialog(
+            photo = photo,
+            onDismiss = { imageDialogPhotoId = null },
+            onSave = { width, kb ->
+                imageDialogPhotoId = null
+                imagePhotoId = photo.id
+                imageWidth = width
+                imageMaxKb = kb ?: 0
+                imageSaver.launch("${photo.label.substringBefore(" · ").replace(Regex("[^A-Za-z0-9 _.-]"), "").trim().ifEmpty { "photo" }}.jpg")
+            },
+        )
     }
 
     if (renaming) {

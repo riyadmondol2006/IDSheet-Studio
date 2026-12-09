@@ -22,6 +22,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AddToPhotos
+import io.github.riyadmondol2006.idsheetstudio.ui.components.rememberPrintDpi
+import io.github.riyadmondol2006.idsheetstudio.image.CropMath
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -80,6 +85,8 @@ fun PhotosTab(
     onRemoveBackground: (PhotoItem) -> Unit,
     onRemoveAllBackgrounds: () -> Unit,
     onAddSize: (PhotoItem, String) -> Unit,
+    onFillPage: (PhotoItem) -> Unit,
+    onSaveImage: (PhotoItem) -> Unit,
 ) {
     if (project.photos.isEmpty()) {
         EmptyPhotos(onAdd)
@@ -108,6 +115,8 @@ fun PhotosTab(
                 onQuantity = { onQuantity(photo, it) },
                 onDuplicate = { onDuplicate(photo) },
                 onAddSize = { addingSizeForId = photo.id },
+                onFillPage = { onFillPage(photo) },
+                onSaveImage = { onSaveImage(photo) },
                 onDelete = { confirmDeleteId = photo.id },
                 onRemoveBackground = { onRemoveBackground(photo) },
                 modifier = Modifier.animateItem(fadeInSpec = ExpressiveMotion.effects(), placementSpec = ExpressiveMotion.offset, fadeOutSpec = ExpressiveMotion.effects()),
@@ -194,6 +203,8 @@ private fun PhotoCard(
     onQuantity: (Int) -> Unit,
     onDuplicate: () -> Unit,
     onAddSize: () -> Unit,
+    onFillPage: () -> Unit,
+    onSaveImage: () -> Unit,
     onDelete: () -> Unit,
     onRemoveBackground: () -> Unit,
     modifier: Modifier = Modifier,
@@ -225,6 +236,18 @@ private fun PhotoCard(
                                 onClick = { menu = false; onAddSize() },
                                 modifier = Modifier.testTag("menu_add_size"),
                             )
+                            DropdownMenuItem(
+                                text = { Text("Fill the page") },
+                                leadingIcon = { Icon(Icons.Rounded.GridView, null) },
+                                onClick = { menu = false; onFillPage() },
+                                modifier = Modifier.testTag("menu_fill_page"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Save as image…") },
+                                leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                                onClick = { menu = false; onSaveImage() },
+                                modifier = Modifier.testTag("menu_save_image"),
+                            )
                             DropdownMenuItem(text = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { menu = false; onDuplicate() })
                             DropdownMenuItem(text = { Text("Delete photo") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { menu = false; onDelete() })
                         }
@@ -232,10 +255,28 @@ private fun PhotoCard(
                 }
                 Text("${photo.presetName} · $unitLabel", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 BackgroundChip(photo, onRemoveBackground, onEdit)
+                ResolutionChip(photo, onEdit)
                 QuantityStepper(photo.quantity, onQuantity, Modifier.testTag("quantity_stepper"))
             }
         }
     }
+}
+
+/** Warns when the photo has too few pixels for a sharp print at its size. */
+@Composable
+private fun ResolutionChip(photo: PhotoItem, onEdit: () -> Unit) {
+    val dpi = rememberPrintDpi(photo) ?: return
+    if (dpi >= CropMath.LOW_DPI) return
+    val veryLow = dpi < CropMath.VERY_LOW_DPI
+    AssistChip(
+        onClick = onEdit,
+        label = { Text(if (veryLow) "Very low resolution · $dpi DPI" else "Low resolution · $dpi DPI") },
+        leadingIcon = { Icon(Icons.Rounded.WarningAmber, null, Modifier.size(18.dp)) },
+        colors = AssistChipDefaults.assistChipColors(
+            leadingIconContentColor = if (veryLow) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+        ),
+        modifier = Modifier.testTag("low_res_chip"),
+    )
 }
 
 @Composable

@@ -12,6 +12,11 @@ matches a pushed tag as that release's notes.
 - Export PDF action in the project toolbar on every tab, with clear guidance when no copies are set.
 - Keyboard and landscape support, TalkBack crop-move actions and clearer control semantics.
 - Full photo-size preset picker for the default size in Settings.
+- Fill the page: one tap sets a photo's copies to the most that fit without adding pages.
+- Print-quality check: effective DPI in the editor, a low-resolution chip on photos and a warning
+  on the export screen.
+- Save as image: export a photo as a JPEG at an exact pixel width, optionally under a file-size limit.
+- Optional calibration ruler in the bottom margin for checking print scale.
 
 ### Changed
 - Updated Compose, Lifecycle, DataStore, WorkManager, Kotlin Serialization and KSP.

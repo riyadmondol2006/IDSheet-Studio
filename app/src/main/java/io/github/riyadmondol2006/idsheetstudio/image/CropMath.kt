@@ -45,6 +45,20 @@ object CropMath {
         return doubleArrayOf(c, -sn, tx, sn, c, ty)
     }
 
+    /**
+     * Resolution of a photo at its printed size: source pixels per inch under the current crop.
+     * Rotation-aware, and zoom-aware (zooming in spreads fewer source pixels over the frame).
+     */
+    fun effectiveDpi(srcW: Int, srcH: Int, sizeWidthMm: Double, sizeHeightMm: Double, transform: PhotoTransform): Int {
+        if (srcW <= 0 || srcH <= 0 || sizeWidthMm <= 0 || sizeHeightMm <= 0 || transform.zoom <= 0) return Int.MAX_VALUE
+        val mmPerSourcePixel = coverScale(srcW.toDouble(), srcH.toDouble(), sizeWidthMm, sizeHeightMm, transform.rotation) * transform.zoom
+        return (25.4 / mmPerSourcePixel).toInt()
+    }
+
+    /** Below this a print starts to look soft; below [VERY_LOW_DPI] it looks clearly pixelated. */
+    const val LOW_DPI = 300
+    const val VERY_LOW_DPI = 150
+
     fun apply(m: DoubleArray, x: Double, y: Double): Pair<Double, Double> =
         (m[0] * x + m[1] * y + m[2]) to (m[3] * x + m[4] * y + m[5])
 

@@ -9,6 +9,8 @@ import io.github.riyadmondol2006.idsheetstudio.domain.layout.SheetOp
 import io.github.riyadmondol2006.idsheetstudio.domain.layout.SheetPage
 import io.github.riyadmondol2006.idsheetstudio.domain.model.Project
 import io.github.riyadmondol2006.idsheetstudio.image.PhotoRenderer
+import io.github.riyadmondol2006.idsheetstudio.image.CropMath
+import io.github.riyadmondol2006.idsheetstudio.image.BitmapIO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -27,7 +29,11 @@ data class ExportResult(
     val dpi: Int,
     /** Result of reading the written file back: every page box and photo checked. */
     val verification: PdfVerification,
+    /** Photos whose source resolution is below [CropMath.LOW_DPI] at their printed size. */
+    val lowResolution: List<LowResolutionPhoto> = emptyList(),
 )
+
+data class LowResolutionPhoto(val label: String, val dpi: Int)
 
 data class PdfVerification(val pagesChecked: Int, val photosChecked: Int, val maxErrorMm: Double)
 
@@ -87,9 +93,18 @@ class SheetPdfExporter(
             if (!tmp.renameTo(file)) throw IOException("Could not save the PDF.")
         }
         val verification = withContext(Dispatchers.IO) { verify(file, pages, refs) }
+        val lowResolution = withContext(Dispatchers.IO) {
+            usedIds.mapNotNull { id ->
+                val photo = photos.getValue(id)
+                val (w, h) = BitmapIO.readSize(photo.activePath) ?: return@mapNotNull null
+                val dpi = CropMath.effectiveDpi(w, h, photo.size.width, photo.size.height, photo.transform)
+                if (dpi < CropMath.LOW_DPI) LowResolutionPhoto(photo.label, dpi) else null
+            }.sortedBy { it.dpi }
+        }
         ExportResult(
             file = file,
             verification = verification,
+            lowResolution = lowResolution,
             pageCount = pages.size,
             pageSize = layout.pageSize,
             copies = layout.placements.size,

@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.riyadmondol2006.idsheetstudio.core.LengthUnit
 import io.github.riyadmondol2006.idsheetstudio.core.Margins
+import io.github.riyadmondol2006.idsheetstudio.domain.layout.SheetComposer
+import io.github.riyadmondol2006.idsheetstudio.core.RectMm
 import io.github.riyadmondol2006.idsheetstudio.domain.model.BorderSettings
 import io.github.riyadmondol2006.idsheetstudio.domain.model.CutGuides
 import io.github.riyadmondol2006.idsheetstudio.domain.model.LineStyle
@@ -160,6 +162,22 @@ fun PaperTab(settings: SheetSettings, onChange: ((SheetSettings) -> SheetSetting
             Expandable(settings.cutGuides != CutGuides.NONE) {
                 Text("Guide colour", style = MaterialTheme.typography.labelLarge)
                 ColorSwatches(GuideSwatches, settings.guideColor, { c -> onChange { it.copy(guideColor = c) } })
+            }
+            SwitchRow(
+                title = "Calibration ruler",
+                checked = settings.calibrationRuler,
+                onCheckedChange = { e -> onChange { it.copy(calibrationRuler = e) } },
+                subtitle = "Prints a 50 mm line in the bottom margin. After printing, measure it: if it isn't exactly 50 mm, turn off \"fit to page\" in the print dialog.",
+                modifier = Modifier.testTag("ruler_switch"),
+            )
+            val page = RectMm(0.0, 0.0, settings.pageSize.width, settings.pageSize.height)
+            if (settings.calibrationRuler && SheetComposer.calibrationRuler(page, settings).isEmpty()) {
+                Text(
+                    "The ruler isn't printed: it needs a bottom margin of at least ${SheetComposer.RULER_MIN_BAND_MM.toInt()} mm (more with a page border).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("ruler_no_room"),
+                )
             }
         }
     }

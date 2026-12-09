@@ -69,6 +69,40 @@ object LayoutEngine {
 
     fun placementKey(photoId: String, copy: Int) = "$photoId#$copy"
 
+    /**
+     * The largest quantity for [photoId] that still fits on the pages the sheet already uses
+     * (at least one page), with every copy placed. Other photos keep their quantities. Packing is
+     * not strictly monotonic (one more copy can occasionally fit while a smaller count does not
+     * after re-sorting), so the answer is verified and never exceeds a quantity that fails.
+     * Returns the current quantity when the photo is missing or no copy of it can be placed.
+     */
+    fun maxQuantityWithinPages(photos: List<PhotoItem>, photoId: String, settings: SheetSettings, maxQuantity: Int = PhotoItem.MAX_QUANTITY): Int {
+        val target = photos.firstOrNull { it.id == photoId } ?: return 0
+        val current = target.quantity
+        val allowedPages = maxOf(1, layout(photos, settings).pageCount)
+
+        fun fits(quantity: Int): Boolean {
+            val trial = photos.map { if (it.id == photoId) it.copy(quantity = quantity) else it }
+            val result = layout(trial, settings)
+            return result.unplaced.isEmpty() && result.pageCount <= allowedPages
+        }
+        if (!fits(maxOf(current, 1))) return current
+
+        var low = maxOf(current, 1)          // known to fit
+        var high = -1                        // first quantity known not to fit
+        // Grow geometrically from what already fits, so small sheets never lay out 500 copies.
+        while (low < maxQuantity) {
+            val probe = minOf(low * 2, maxQuantity)
+            if (fits(probe)) low = probe else { high = probe; break }
+        }
+        if (high < 0) return maxOf(current, low)
+        while (high - low > 1) {
+            val mid = (low + high) ushr 1
+            if (fits(mid)) low = mid else high = mid
+        }
+        return maxOf(current, low)
+    }
+
     fun layout(photos: List<PhotoItem>, settings: SheetSettings): LayoutResult = layout(
         items = expand(photos),
         pageSize = settings.pageSize,

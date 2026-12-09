@@ -106,6 +106,7 @@ import io.github.riyadmondol2006.idsheetstudio.ui.components.BackgroundSwatches
 import io.github.riyadmondol2006.idsheetstudio.ui.components.ColorSwatches
 import io.github.riyadmondol2006.idsheetstudio.ui.components.MeasurementField
 import io.github.riyadmondol2006.idsheetstudio.ui.components.QuantityStepper
+import io.github.riyadmondol2006.idsheetstudio.ui.components.rememberPrintDpi
 import io.github.riyadmondol2006.idsheetstudio.ui.components.SectionCard
 import io.github.riyadmondol2006.idsheetstudio.ui.components.SegmentedChoice
 import io.github.riyadmondol2006.idsheetstudio.ui.components.SwitchRow
@@ -199,6 +200,17 @@ fun PhotoEditorScreen(
                     )
                     SectionCard("Copies", icon = Icons.Rounded.PhotoSizeSelectLarge, subtitle = "How many prints of this photo") {
                         QuantityStepper(draft.quantity, vm::setQuantity, Modifier.testTag("editor_quantity"))
+                        OutlinedButton(
+                            onClick = vm::fillPage,
+                            enabled = !state.fillingPage,
+                            modifier = Modifier.testTag("editor_fill_page"),
+                        ) {
+                            if (state.fillingPage) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (state.fillingPage) "Calculating…" else "Fill the page")
+                        }
                     }
                     BackgroundCard(draft, vm, onRedo = { confirmRedo = true })
                     OutlinedTextField(
@@ -459,6 +471,7 @@ private fun SizeCard(
             MeasurementField("Width", photo.size.width, unit, { vm.setCustomSize(width = it) }, Modifier.weight(1f).testTag("photo_width"), minMm = 5.0, maxMm = 400.0, onValidityChange = onWidthValidity)
             MeasurementField("Height", photo.size.height, unit, { vm.setCustomSize(height = it) }, Modifier.weight(1f).testTag("photo_height"), minMm = 5.0, maxMm = 400.0, onValidityChange = onHeightValidity)
         }
+        ResolutionLine(photo)
         Text(
             "Official requirements change — always confirm the size with the issuing authority.",
             style = MaterialTheme.typography.bodySmall,
@@ -578,4 +591,16 @@ private fun cutoutDpiHint(photo: PhotoItem): String? {
     val dpi = (25.4 / cover).toInt()
     return if (dpi >= 300) null else
         "Cut-out is about $dpi DPI at this size (remove.bg preview quality). For sharper prints choose Full resolution in Settings (uses credits)."
+}
+
+/** Live print resolution at the current size and crop, with a plain-language verdict. */
+@Composable
+private fun ResolutionLine(photo: PhotoItem) {
+    val dpi = rememberPrintDpi(photo) ?: return
+    val (text, colour) = when {
+        dpi >= CropMath.LOW_DPI -> "Print quality: good ($dpi DPI)" to MaterialTheme.colorScheme.onSurfaceVariant
+        dpi >= CropMath.VERY_LOW_DPI -> "Print quality: soft ($dpi DPI). Use a larger original, zoom out or choose a smaller size." to MaterialTheme.colorScheme.tertiary
+        else -> "Print quality: poor ($dpi DPI). It will look pixelated; use a larger original or a smaller size." to MaterialTheme.colorScheme.error
+    }
+    Text(text, style = MaterialTheme.typography.bodySmall, color = colour, modifier = Modifier.testTag("resolution_line"))
 }

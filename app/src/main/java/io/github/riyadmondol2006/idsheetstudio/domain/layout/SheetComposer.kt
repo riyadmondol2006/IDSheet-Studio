@@ -43,6 +43,11 @@ object SheetComposer {
     const val CROP_MARK_OFFSET_MM = 0.6
     const val GUIDE_WIDTH_MM = 0.15
     const val TRIM_TAIL_MM = 5.0
+    const val RULER_LENGTH_MM = 50.0
+    const val RULER_TICK_MM = 10.0
+    const val RULER_TICK_HEIGHT_MM = 3.0
+    const val RULER_WIDTH_MM = 0.2
+    const val RULER_MIN_BAND_MM = 4.0
 
     fun compose(layout: LayoutResult, settings: SheetSettings): List<SheetPage> =
         (0 until layout.pageCount).map { page ->
@@ -76,7 +81,28 @@ object SheetComposer {
         if (settings.pageBorder.enabled) {
             borderOp(page, settings.pageBorder)?.let { ops += it }
         }
+        if (settings.calibrationRuler) ops += calibrationRuler(page, settings)
         return SheetPage(index, pageSize, ops)
+    }
+
+    /**
+     * A 50 mm baseline with a tick every 10 mm, centred in the bottom margin (below the printable
+     * area and above any page border). Omitted when the page is narrower than 60 mm or that band
+     * is shorter than [RULER_MIN_BAND_MM]. After printing, the baseline must measure exactly 50 mm.
+     */
+    fun calibrationRuler(page: RectMm, settings: SheetSettings): List<SheetOp.Line> {
+        val bandTop = page.bottom - settings.margins.bottom
+        val border = settings.pageBorder
+        val bandBottom = page.bottom - if (border.enabled) border.insetMm + border.thicknessMm else 0.0
+        if (page.width < RULER_LENGTH_MM + 10.0 || bandBottom - bandTop < RULER_MIN_BAND_MM) return emptyList()
+        val y = (bandTop + bandBottom) / 2
+        val x0 = page.centerX - RULER_LENGTH_MM / 2
+        val stroke = Stroke(RULER_WIDTH_MM, 0xFF000000, LineStyle.SOLID)
+        val ticks = (0..(RULER_LENGTH_MM / RULER_TICK_MM).toInt()).map { i ->
+            val x = x0 + i * RULER_TICK_MM
+            SheetOp.Line(x, y - RULER_TICK_HEIGHT_MM / 2, x, y + RULER_TICK_HEIGHT_MM / 2, stroke)
+        }
+        return listOf(SheetOp.Line(x0, y, x0 + RULER_LENGTH_MM, y, stroke)) + ticks
     }
 
     /** A border lying entirely inside [bounds], starting [BorderSettings.insetMm] from the edge. */

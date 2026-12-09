@@ -63,6 +63,12 @@ Remove backgrounds, crop to official sizes and print passport, visa, ID and stam
 - **Fully custom sizes** in millimetres, centimetres or inches.
 - Every photo has its **own size and number of copies**, and one portrait can be added in
   **several sizes on the same page** (e.g. 4 passport + 6 stamp copies) with *Add another size*.
+- **Fill the page** works out how many copies of a photo fit in the space the sheet already uses,
+  so you never have to count by hand.
+- **Print-quality check:** each photo shows its effective DPI, with a "Low resolution" warning on
+  the photo and a note on the export screen when a photo is likely to print soft.
+- **Save as image** for online applications: export a single photo as a JPEG at an exact pixel
+  width, optionally kept under a maximum file size in KB.
 
 ### 🧾 Paper & layout
 - **A4, A5, Letter, Legal, 4 × 6 in, 5 × 7 in** or any custom paper size, portrait or landscape.
@@ -77,6 +83,8 @@ Remove backgrounds, crop to official sizes and print passport, visa, ID and stam
 - **Drag photos by hand** (long-press on the page); invalid moves are rejected.
 - **Cutting lines** for easy, exact trimming: long lines across the sheet split it into strips,
   short lines cut each strip into photos (or choose crop marks or outlines), in any colour.
+- Optional **calibration ruler**: a 50 mm line with 10 mm ticks in the bottom margin, so you can
+  check with a real ruler that your printer is not scaling the page.
 
 ### 🖨️ Print-ready PDF
 - Multi-page PDF with **exact fractional page sizes** (A4 is 595.276 × 841.890 pt, not rounded)

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.riyadmondol2006.idsheetstudio.AppContainer
 import io.github.riyadmondol2006.idsheetstudio.core.LengthUnit
 import io.github.riyadmondol2006.idsheetstudio.core.SizeMm
+import io.github.riyadmondol2006.idsheetstudio.domain.layout.LayoutEngine
 import io.github.riyadmondol2006.idsheetstudio.domain.model.BackgroundState
 import io.github.riyadmondol2006.idsheetstudio.domain.model.PhotoItem
 import io.github.riyadmondol2006.idsheetstudio.domain.model.PhotoSizePresets
@@ -35,6 +36,7 @@ data class EditorState(
     val unit: LengthUnit = LengthUnit.MM,
     val loadingSource: Boolean = true,
     val aligningFace: Boolean = false,
+    val fillingPage: Boolean = false,
 ) {
     val dirty: Boolean get() = saved != null && draft != null && editable(saved) != editable(draft)
 
@@ -130,6 +132,29 @@ class EditorViewModel(
     fun resetTransform() = edit { it.copy(transform = PhotoTransform.Identity) }
 
     /** Detects the face in the source the editor shows and frames it; rotation is reset to 0. */
+    /** Sets this photo's copies to the most that fit on the pages the sheet already uses. */
+    fun fillPage() = viewModelScope.launch {
+        val draft = _state.value.draft ?: return@launch
+        if (_state.value.fillingPage) return@launch
+        val project = container.projects.getProject(projectId) ?: return@launch
+        _state.update { it.copy(fillingPage = true) }
+        val best = try {
+            withContext(Dispatchers.Default) {
+                // Use the unsaved draft so the answer reflects the size being edited right now.
+                val photos = project.photos.map { if (it.id == draft.id) draft else it }
+                LayoutEngine.maxQuantityWithinPages(photos, draft.id, project.settings)
+            }
+        } finally {
+            _state.update { it.copy(fillingPage = false) }
+        }
+        if (best > draft.quantity) {
+            setQuantity(best)
+            _messages.emit("Filled the page: $best ${if (best == 1) "copy" else "copies"}")
+        } else {
+            _messages.emit("No more copies fit on the page")
+        }
+    }
+
     fun autoAlignFace() = viewModelScope.launch {
         val s = _state.value
         val path = s.draft?.activePath ?: return@launch

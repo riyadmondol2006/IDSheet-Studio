@@ -59,6 +59,8 @@ data class SheetSettings(
     val pageBorder: BorderSettings = BorderSettings(insetMm = 3.0),
     val photoBorder: BorderSettings = BorderSettings(thicknessMm = 0.2, color = 0xFF9E9E9E),
     val cutGuides: CutGuides = CutGuides.TRIM_LINES,
+    /** Prints a 50 mm ruler in the bottom margin so the printed scale can be checked. */
+    val calibrationRuler: Boolean = false,
     /** Colour of crop marks, outlines and cutting lines. */
     val guideColor: Long = 0xFF7A7A7A,
     val strategy: LayoutStrategy = LayoutStrategy.AUTO,

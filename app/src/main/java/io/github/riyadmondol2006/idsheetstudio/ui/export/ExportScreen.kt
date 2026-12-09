@@ -173,6 +173,16 @@ private fun Ready(state: ExportState, result: ExportResult, onShare: () -> Unit,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.testTag("export_verified"),
                     )
+                    if (result.lowResolution.isNotEmpty()) {
+                        val worst = result.lowResolution.take(3).joinToString { "${it.label.substringBefore(" · ")} (${it.dpi} DPI)" }
+                        val more = result.lowResolution.size - 3
+                        Text(
+                            "⚠ ${plural(result.lowResolution.size, "photo")} below 300 DPI may print soft: $worst" + if (more > 0) " and $more more" else "",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("export_low_res"),
+                        )
+                    }
                     if (result.missingCopies > 0) {
                         Text("${plural(result.missingCopies, "copy", "copies")} didn't fit and ${if (result.missingCopies == 1) "was" else "were"} left out.", color = MaterialTheme.colorScheme.error)
                     }

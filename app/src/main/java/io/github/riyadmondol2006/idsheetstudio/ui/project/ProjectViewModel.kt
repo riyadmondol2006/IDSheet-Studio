@@ -15,6 +15,9 @@ import io.github.riyadmondol2006.idsheetstudio.domain.model.PhotoSizePresets
 import io.github.riyadmondol2006.idsheetstudio.domain.model.Project
 import io.github.riyadmondol2006.idsheetstudio.domain.model.SheetSettings
 import io.github.riyadmondol2006.idsheetstudio.ui.sheet.MoveRequest
+import kotlinx.coroutines.withContext
+import io.github.riyadmondol2006.idsheetstudio.image.SizeLimitException
+import io.github.riyadmondol2006.idsheetstudio.image.DigitalPhotoExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -133,6 +136,50 @@ class ProjectViewModel(
         val id = repo.addSize(photo.id, presetId, preset?.size ?: photo.size) ?: return@launch
         _messages.emit(if (preset != null) "Added ${preset.name} copies of ${photo.label.substringBefore(" · ")}" else "Added a custom size — set it in the editor")
         onAdded(id)
+    }
+
+    /** Sets the copies of [photo] to the most that fit on the pages the sheet already uses. */
+    fun fillPage(photo: PhotoItem) = viewModelScope.launch {
+        val current = project.value ?: return@launch
+        val settings = _settings.value ?: current.settings
+        val latest = current.photos.firstOrNull { it.id == photo.id } ?: return@launch
+        _importing.value = true
+        val best = try {
+            withContext(Dispatchers.Default) { LayoutEngine.maxQuantityWithinPages(current.photos, latest.id, settings) }
+        } finally {
+            _importing.value = false
+        }
+        val name = latest.label.substringBefore(" · ")
+        if (best > latest.quantity) {
+            repo.adjustQuantity(latest.id, best - latest.quantity)
+            _messages.emit("Filled the page: $best ${if (best == 1) "copy" else "copies"} of $name")
+        } else {
+            _messages.emit("No more copies of $name fit on the page")
+        }
+    }
+
+    /** Writes one photo as a JPEG of [widthPx] pixels (optionally under [maxKb] KB) to [uri]. */
+    fun saveDigitalPhoto(photo: PhotoItem, widthPx: Int, maxKb: Int?, uri: Uri) = viewModelScope.launch {
+        _importing.value = true
+        val message = try {
+            val result = withContext(Dispatchers.IO) {
+                val exporter = DigitalPhotoExporter(container.renderer)
+                val digital = exporter.render(photo, widthPx, maxKb?.let { it * 1024 })
+                container.appContext.contentResolver.openOutputStream(uri, "wt")?.use { it.write(digital.bytes) }
+                    ?: throw java.io.IOException("Cannot open the destination.")
+                digital
+            }
+            "Saved ${result.widthPx} × ${result.heightPx} px · ${(result.bytes.size + 512) / 1024} KB"
+        } catch (e: SizeLimitException) {
+            "Can't get under ${maxKb} KB at this size — the smallest is ${(e.smallestBytes + 1023) / 1024} KB. Lower the width or raise the limit."
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "Couldn't save the image: ${e.message ?: "unknown error"}"
+        } finally {
+            _importing.value = false
+        }
+        _messages.emit(message)
     }
 
     fun delete(photo: PhotoItem) = viewModelScope.launch {
