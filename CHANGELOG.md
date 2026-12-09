@@ -7,6 +7,8 @@ matches a pushed tag as that release's notes.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-09
+
 ### Added
 - Material 3 Expressive theme and motion through the latest stable Compose Material 3 release.
 - Export PDF action in the project toolbar on every tab, with clear guidance when no copies are set.
@@ -72,6 +74,7 @@ matches a pushed tag as that release's notes.
   package name, version and signing certificate).
 - Material 3 design with dynamic colour, light and dark themes and expressive motion.
 
-[Unreleased]: https://github.com/riyadmondol2006/IDSheet-Studio/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/riyadmondol2006/IDSheet-Studio/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/riyadmondol2006/IDSheet-Studio/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/riyadmondol2006/IDSheet-Studio/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/riyadmondol2006/IDSheet-Studio/releases/tag/v1.0.0
